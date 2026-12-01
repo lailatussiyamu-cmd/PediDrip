@@ -1737,6 +1737,29 @@ footer .credit {
    Supports: Mode 1 (Cute Syringe Labels) & Mode 2 (Cute Lembar Periksa)
    -------------------------------------------------------------------------- */
 #labels { display: none; }
+#panduan-cetak-ios {
+  position: fixed; inset: 0; z-index: 9999;
+  background: rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+#panduan-cetak-ios .pci-isi {
+  background: #fff; color: #111; border-radius: 12px;
+  max-width: 440px; width: 100%; padding: 20px 20px 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 15px; line-height: 1.45;
+}
+#panduan-cetak-ios h2 { font-size: 17px; margin: 0 0 8px; }
+#panduan-cetak-ios ol { padding-left: 20px; margin: 8px 0; }
+#panduan-cetak-ios li { margin: 4px 0; }
+#panduan-cetak-ios .pci-url {
+  font-family: monospace; font-size: 13px; background: #f2f2f2;
+  padding: 6px 8px; border-radius: 6px; word-break: break-all;
+}
+#panduan-cetak-ios .pci-tombol { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+#panduan-cetak-ios button {
+  min-height: 44px; padding: 0 16px; border-radius: 8px; font-size: 15px;
+  border: 1px solid #ccc; background: #fff; color: #111;
+}
+#panduan-cetak-ios .pci-salin { background: #111; color: #fff; border-color: #111; }
 #lembar-periksa-print { display: none; }
 #print-warning { display: none; }
 
@@ -3363,10 +3386,73 @@ document.addEventListener("click", e => {
   renderLembarPeriksaPrint(ts, [d]);
   document.body.classList.remove("print-mode-periksa");
   document.body.classList.add("print-mode-labels");
-  setTimeout(() => {
-    window.print();
-  }, 60);
+  cetakSekarang();
 });
+
+/* Cetak — catatan iPad/iPhone:
+   1. window.print() dipanggil LANGSUNG di dalam klik, tanpa setTimeout.
+      Safari iOS bisa mengabaikan print() yang terlambat dari sentuhan pengguna.
+      Kelas print-mode-* sudah dipasang sinkron sebelum ini, jadi tata letak
+      cetak tetap benar.
+   2. Kalau PediDrip dibuka dari ikon layar utama (mode standalone), iOS sering
+      tidak memunculkan dialog cetak sama sekali. Kalau dalam 1,5 detik dialog
+      tidak muncul, tampilkan panduan untuk membuka PediDrip di Safari. */
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const MODE_APLIKASI = navigator.standalone === true
+  || window.matchMedia("(display-mode: standalone)").matches;
+
+function cetakSekarang(){
+  let dialogMuncul = false;
+  const tandai = () => { dialogMuncul = true; };
+  window.addEventListener("beforeprint", tandai, { once: true });
+  try { window.print(); } catch (_) {}
+  if (IOS && MODE_APLIKASI){
+    setTimeout(() => {
+      window.removeEventListener("beforeprint", tandai);
+      if (!dialogMuncul) panduanCetakIOS();
+    }, 1500);
+  }
+}
+
+function panduanCetakIOS(){
+  if (el("panduan-cetak-ios")) return;
+  const url = location.href.split("#")[0];
+  const kotak = document.createElement("div");
+  kotak.id = "panduan-cetak-ios";
+  kotak.className = "noprint";
+  kotak.setAttribute("role", "dialog");
+  kotak.setAttribute("aria-modal", "true");
+  kotak.setAttribute("aria-labelledby", "pci-judul");
+  kotak.innerHTML = `
+    <div class="pci-isi">
+      <h2 id="pci-judul">Cetak belum bisa dari ikon layar utama</h2>
+      <p>iPad/iPhone tidak memunculkan dialog cetak bila PediDrip dibuka dari ikon layar utama. Cetak lewat Safari:</p>
+      <ol>
+        <li>Ketuk <b>Salin tautan</b> di bawah.</li>
+        <li>Buka aplikasi <b>Safari</b>, tempel tautan, lalu buka.</li>
+        <li>Isi ulang berat badan dan obat, lalu ketuk tombol cetak. Bila dialog tetap tidak muncul: <b>Bagikan (&#x2B06;&#xFE0E;) &rarr; Cetak</b>.</li>
+      </ol>
+      <p class="pci-url"></p>
+      <div class="pci-tombol">
+        <button type="button" class="pci-salin">Salin tautan</button>
+        <button type="button" class="pci-tutup">Tutup</button>
+      </div>
+    </div>`;
+  kotak.querySelector(".pci-url").textContent = url;
+  kotak.querySelector(".pci-tutup").addEventListener("click", () => kotak.remove());
+  kotak.querySelector(".pci-salin").addEventListener("click", async ev => {
+    try {
+      await navigator.clipboard.writeText(url);
+      ev.target.textContent = "Tautan tersalin \u2713";
+    } catch (_) {
+      ev.target.textContent = "Salin manual tautan di atas";
+    }
+  });
+  kotak.addEventListener("click", ev => { if (ev.target === kotak) kotak.remove(); });
+  document.body.append(kotak);
+  kotak.querySelector(".pci-salin").focus();
+}
 
 el("filter").addEventListener("click", () => { hanyaDicentang = !hanyaDicentang; updateAll(); });
 
@@ -3408,9 +3494,7 @@ function aksiCetakLabels(){
   renderLembarPeriksaPrint(ts, chosen);
   document.body.classList.remove("print-mode-periksa");
   document.body.classList.add("print-mode-labels");
-  setTimeout(() => {
-    window.print();
-  }, 60);
+  cetakSekarang();
 }
 
 function aksiCetakPeriksa(){
@@ -3427,9 +3511,7 @@ function aksiCetakPeriksa(){
   renderLembarPeriksaPrint(ts, chosen);
   document.body.classList.remove("print-mode-labels");
   document.body.classList.add("print-mode-periksa");
-  setTimeout(() => {
-    window.print();
-  }, 60);
+  cetakSekarang();
 }
 
 el("cetak").addEventListener("click", aksiCetakLabels);
@@ -3449,12 +3531,6 @@ window.addEventListener("beforeprint", () => {
   let warning = el("print-warning");
   if (!warning){ warning = document.createElement("div"); warning.id = "print-warning"; document.body.append(warning); }
   warning.textContent = reason ? "TIDAK DAPAT DICETAK — " + reason : "";
-});
-
-window.addEventListener("afterprint", () => {
-  document.body.classList.remove("print-blocked");
-  document.body.classList.remove("print-mode-labels");
-  document.body.classList.remove("print-mode-periksa");
 });
 
 window.addEventListener("afterprint", () => {
